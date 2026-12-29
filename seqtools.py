@@ -1,66 +1,118 @@
-"""seqtools: basic DNA sequence tools (EdVyro Bioinformatics Task 1).
+"""Basic DNA sequence analysis tools."""
 
-Run the tests:      pytest -q
-Run the report:     python seqtools.py data/bio-sequences-sample.fasta results/sequence_summary.csv
-
-You may use Biopython to READ the FASTA file (Bio.SeqIO). Write gc_content, reverse_complement,
-translate and the ORF search yourself, so you understand them. Replace every NotImplementedError.
-"""
 import csv
 import sys
+from Bio import SeqIO
 
 STOPS = {"TAA", "TAG", "TGA"}
 
-# Standard genetic code. Fill the dictionary or build it from the compact table below.
-# Bases in order T, C, A, G for the 1st, 2nd and 3rd positions:
 AMINO = "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"
 
 
 def read_fasta(path):
-    """Return a list of (id, sequence) with sequences in upper case."""
-    # TODO: use Bio.SeqIO.parse(path, "fasta") or read the file line by line
-    raise NotImplementedError
+    records = []
+    for record in SeqIO.parse(path, "fasta"):
+        records.append((record.id, str(record.seq).upper()))
+    return records
 
 
 def gc_content(seq):
-    """Percentage of G and C (0 to 100). Ignore case. Empty sequence -> 0.0."""
-    raise NotImplementedError
+    seq = seq.upper()
+    if len(seq) == 0:
+        return 0.0
+    return (seq.count("G") + seq.count("C")) / len(seq) * 100
 
 
 def reverse_complement(seq):
-    """ATGC -> GCAT."""
-    raise NotImplementedError
+    return seq.upper().translate(str.maketrans("ATGC", "TACG"))[::-1]
 
 
 def translate(seq, to_stop=False):
-    """Translate from the first base, codon by codon. '*' marks a stop.
-    Ignore an incomplete codon at the end. If to_stop is True, stop before the first stop codon."""
-    raise NotImplementedError
+    seq = seq.upper()
+    protein = []
+
+    for i in range(0, len(seq) - 2, 3):
+        codon = seq[i:i + 3]
+        index = (
+            "TCAG".index(codon[0]) * 16
+            + "TCAG".index(codon[1]) * 4
+            + "TCAG".index(codon[2])
+        )
+        amino_acid = AMINO[index]
+
+        if amino_acid == "*" and to_stop:
+            break
+
+        protein.append(amino_acid)
+
+    return "".join(protein)
 
 
 def longest_orf(seq):
-    """Longest ORF on either strand: ATG ... first in-frame stop (stop included in the length).
-    Return a dict: strand ('+' or '-'), start and end (1-based, on the FORWARD strand, start < end),
-    length_nt, protein (without the stop). Return None if there is no ORF."""
-    raise NotImplementedError
+    seq = seq.upper()
+    n = len(seq)
+    best = None
+
+    for strand, dna in [("+", seq), ("-", reverse_complement(seq))]:
+        for frame in range(3):
+            start = None
+
+            for i in range(frame, len(dna) - 2, 3):
+                codon = dna[i:i + 3]
+
+                if start is None and codon == "ATG":
+                    start = i
+
+                elif start is not None and codon in STOPS:
+                    end = i + 3
+
+                    if strand == "+":
+                        forward_start = start + 1
+                        forward_end = end
+                    else:
+                        forward_start = n - end + 1
+                        forward_end = n - start
+
+                    length = end - start
+
+                    if best is None or length > best["length_nt"]:
+                        best = {
+                            "strand": strand,
+                            "start": forward_start,
+                            "end": forward_end,
+                            "length_nt": length,
+                            "protein": translate(dna[start:i])
+                        }
+
+                    start = None
+
+    return best
 
 
 def main(fasta_path, out_csv):
     rows = []
+
     for seq_id, seq in read_fasta(fasta_path):
         orf = longest_orf(seq)
+
         rows.append({
-            "id": seq_id, "length": len(seq), "gc_percent": round(gc_content(seq), 2),
-            "orf_strand": orf["strand"] if orf else "", "orf_start": orf["start"] if orf else "",
-            "orf_end": orf["end"] if orf else "", "orf_length_nt": orf["length_nt"] if orf else 0,
+            "id": seq_id,
+            "length": len(seq),
+            "gc_percent": round(gc_content(seq), 2),
+            "orf_strand": orf["strand"] if orf else "",
+            "orf_start": orf["start"] if orf else "",
+            "orf_end": orf["end"] if orf else "",
+            "orf_length_nt": orf["length_nt"] if orf else 0,
             "protein_length_aa": len(orf["protein"]) if orf else 0,
         })
+
     with open(out_csv, "w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    for r in rows:
-        print(r)
+
+    for row in rows:
+        print(row)
 
 
 if __name__ == "__main__":
