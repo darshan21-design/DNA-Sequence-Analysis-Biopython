@@ -11,7 +11,7 @@ python seqtools.py data/bio-sequences-sample.fasta results/sequence_summary.csv
 ```
 
 ## Results
-The analysis generated 13 DNA sequence records.
+The analysis generated 12 DNA sequence records.
 
 Output files:
 
